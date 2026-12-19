@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Maus-Turbo</string>
+    <string name="tile_name">Maus-Turbo</string>
+    <string name="service_desc">Macht den Mauszeiger schneller, als Android es normal erlaubt. Die App fängt dafür die Bewegungen der Maus ab, zeichnet einen eigenen Zeiger und führt Klicks als Tipper aus. Es werden keine Bildschirminhalte gelesen und nichts ins Internet geschickt.</string>
+</resources>

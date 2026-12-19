@@ -1,0 +1,177 @@
+package de.mdm3d.mausturbo
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+
+class MainActivity : Activity() {
+
+    private lateinit var status: TextView
+    private lateinit var onOff: Switch
+    private lateinit var speedLabel: TextView
+    private lateinit var speedBar: SeekBar
+    private lateinit var sizeLabel: TextView
+
+    private val dp get() = resources.displayMetrics.density
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        title = getString(R.string.app_name)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((24 * dp).toInt(), (24 * dp).toInt(), (24 * dp).toInt(), (24 * dp).toInt())
+        }
+
+        status = text(17f)
+        root.addView(status)
+
+        root.addView(button("Bedienungshilfe öffnen") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        })
+        root.addView(button("App-Info öffnen (eingeschränkte Einstellungen)") {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+            )
+        })
+
+        root.addView(gap())
+
+        onOff = Switch(this).apply {
+            text = "Turbo-Maus an"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            minHeight = (72 * dp).toInt()
+            isChecked = Prefs.enabled(this@MainActivity)
+            setOnCheckedChangeListener { _, checked -> Prefs.setEnabled(this@MainActivity, checked) }
+        }
+        root.addView(onOff, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        root.addView(gap())
+
+        speedLabel = text(20f)
+        root.addView(speedLabel)
+        // 1,0x bis 8,0x in Zehntelschritten
+        val steps = ((Prefs.SPEED_MAX - Prefs.SPEED_MIN) * 10).toInt()
+        speedBar = bar(steps, ((Prefs.speed(this) - Prefs.SPEED_MIN) * 10).toInt()) { p ->
+            val v = Prefs.SPEED_MIN + p / 10f
+            Prefs.setSpeed(this, v)
+            showSpeed(v)
+        }
+        root.addView(speedBar)
+        val minus = button("− 0,5") { nudge(-0.5f) }
+        val plus = button("+ 0,5") { nudge(0.5f) }
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(minus, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(plus, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        })
+        showSpeed(Prefs.speed(this))
+
+        root.addView(gap())
+
+        sizeLabel = text(18f)
+        root.addView(sizeLabel)
+        root.addView(bar(20, ((Prefs.size(this) - 1f) * 10).toInt()) { p ->
+            val v = 1f + p / 10f
+            Prefs.setSize(this, v)
+            showSize(v)
+        })
+        showSize(Prefs.size(this))
+
+        root.addView(gap())
+        root.addView(text(15f).apply {
+            text = "So geht's: Stell zuerst in den Android-Einstellungen die Zeigergeschwindigkeit auf " +
+                "das Maximum. Maus-Turbo multipliziert dann jede Bewegung mit dem Faktor oben.\n\n" +
+                "Linksklick = Tippen, gedrückt halten oder ziehen = Halten bzw. Wischen, " +
+                "Rechtsklick = Zurück, Mittelklick = Startbildschirm, Mausrad = Scrollen.\n\n" +
+                "Tipp: In den Schnelleinstellungen gibt es eine Maus-Turbo-Kachel zum schnellen An- und Ausschalten."
+        })
+
+        setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        onOff.isChecked = Prefs.enabled(this)
+        status.text = if (serviceEnabled()) {
+            "✅ Bedienungshilfe ist aktiv."
+        } else {
+            "⚠️ Bedienungshilfe ist noch aus. Tippe auf \"Bedienungshilfe öffnen\" und schalte " +
+                "Maus-Turbo unter \"Installierte Apps\" ein. Ist der Schalter gesperrt: App-Info öffnen, " +
+                "oben rechts ⋮ und \"Eingeschränkte Einstellungen zulassen\"."
+        }
+    }
+
+    private fun nudge(delta: Float) {
+        val v = (Prefs.speed(this) + delta).coerceIn(Prefs.SPEED_MIN, Prefs.SPEED_MAX)
+        Prefs.setSpeed(this, v)
+        speedBar.progress = ((v - Prefs.SPEED_MIN) * 10).toInt()
+        showSpeed(v)
+    }
+
+    private fun showSpeed(v: Float) {
+        speedLabel.text = "Geschwindigkeit: %.1f-fach".format(v)
+    }
+
+    private fun showSize(v: Float) {
+        sizeLabel.text = "Zeigergröße: %.1f".format(v)
+    }
+
+    private fun serviceEnabled(): Boolean {
+        val wanted = ComponentName(this, TurboMausService::class.java)
+        val list = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?: return false
+        val splitter = TextUtils.SimpleStringSplitter(':')
+        splitter.setString(list)
+        for (s in splitter) {
+            if (ComponentName.unflattenFromString(s) == wanted) return true
+        }
+        return false
+    }
+
+    // ---------------------------------------------------------------- kleine Helfer
+
+    private fun text(sp: Float) = TextView(this).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+        setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt())
+    }
+
+    private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        minHeight = (64 * dp).toInt()
+        gravity = Gravity.CENTER
+        setOnClickListener { onClick() }
+    }
+
+    private fun bar(max: Int, value: Int, onChange: (Int) -> Unit) = SeekBar(this).apply {
+        this.max = max
+        progress = value.coerceIn(0, max)
+        minimumHeight = (56 * dp).toInt()
+        setPadding((16 * dp).toInt(), (20 * dp).toInt(), (16 * dp).toInt(), (20 * dp).toInt())
+        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                if (fromUser) onChange(p)
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+    }
+
+    private fun gap() = TextView(this).apply { height = (16 * dp).toInt() }
+}

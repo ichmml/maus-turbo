@@ -1,0 +1,359 @@
+package de.mdm3d.mausturbo
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityService.GestureResultCallback
+import android.accessibilityservice.GestureDescription
+import android.accessibilityservice.GestureDescription.StrokeDescription
+import android.content.SharedPreferences
+import android.content.res.Configuration
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.Gravity
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import kotlin.math.abs
+import kotlin.math.hypot
+
+/**
+ * Fängt die Maus ab (ab Android 14 per setMotionEventSources), bewegt einen eigenen
+ * Zeiger mit Faktor "speed" und spielt Klicks, Ziehen und Mausrad als Touch-Gesten ab.
+ */
+class TurboMausService : AccessibilityService(),
+    SharedPreferences.OnSharedPreferenceChangeListener {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var wm: WindowManager
+    private var cursor: CursorView? = null
+
+    private var active = false
+    private var speed = Prefs.SPEED_DEFAULT
+
+    private var screenW = 1f
+    private var screenH = 1f
+    private var x = 0f
+    private var y = 0f
+    private var lastAbsX = Float.NaN
+    private var lastAbsY = Float.NaN
+
+    // Linke Taste / Ziehen
+    private var pressed = false
+    private var downX = 0f
+    private var downY = 0f
+    private var downTime = 0L
+    private var stroke: StrokeDescription? = null
+    private var inFlight = false
+    private var wantRelease = false
+    private var sentX = 0f
+    private var sentY = 0f
+
+    // Mausrad
+    private var scrollV = 0f
+    private var scrollH = 0f
+
+    private val slopPx get() = 12f * resources.displayMetrics.density
+
+    private val hideCursor = Runnable { cursor?.visibility = View.INVISIBLE }
+    private val longPressStart = Runnable {
+        if (pressed && stroke == null) startStroke(downX, downY)
+    }
+    private val flushScroll = Runnable { doScroll() }
+
+    // ---------------------------------------------------------------- Lebenszyklus
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        wm = getSystemService(WindowManager::class.java)
+        updateBounds()
+        x = screenW / 2f
+        y = screenH / 2f
+        addOverlay()
+        Prefs.get(this).registerOnSharedPreferenceChangeListener(this)
+        applyPrefs()
+    }
+
+    override fun onDestroy() {
+        Prefs.get(this).unregisterOnSharedPreferenceChangeListener(this)
+        runCatching { setSources(0) }
+        cursor?.let { runCatching { wm.removeView(it) } }
+        cursor = null
+        super.onDestroy()
+    }
+
+    override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
+        applyPrefs()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateBounds()
+        x = x.coerceIn(0f, screenW - 1f)
+        y = y.coerceIn(0f, screenH - 1f)
+        cursor?.moveTo(x, y)
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onInterrupt() {}
+
+    private fun applyPrefs() {
+        speed = Prefs.speed(this).coerceIn(Prefs.SPEED_MIN, Prefs.SPEED_MAX)
+        cursor?.setSize(Prefs.size(this))
+        val on = Prefs.enabled(this)
+        if (on != active) {
+            active = on
+            setSources(if (on) InputDevice.SOURCE_MOUSE else 0)
+            if (!on) {
+                releaseEverything()
+                handler.removeCallbacks(hideCursor)
+                cursor?.visibility = View.INVISIBLE
+            }
+        }
+    }
+
+    private fun setSources(mask: Int) {
+        val info = serviceInfo ?: return
+        if (info.motionEventSources != mask) {
+            info.motionEventSources = mask
+            serviceInfo = info
+        }
+    }
+
+    private fun updateBounds() {
+        val b = wm.currentWindowMetrics.bounds
+        screenW = b.width().toFloat()
+        screenH = b.height().toFloat()
+    }
+
+    private fun addOverlay() {
+        val v = CursorView(this)
+        v.setSize(Prefs.size(this))
+        v.moveTo(x, y)
+        v.visibility = View.INVISIBLE
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            fitInsetsTypes = 0
+        }
+        wm.addView(v, lp)
+        cursor = v
+    }
+
+    // ---------------------------------------------------------------- Mausereignisse
+
+    override fun onMotionEvent(event: MotionEvent) {
+        if (!active) return
+        when (event.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER,
+            MotionEvent.ACTION_HOVER_MOVE,
+            MotionEvent.ACTION_MOVE -> handleMove(event)
+
+            MotionEvent.ACTION_DOWN -> {
+                handleMove(event)
+                if (event.buttonState and MotionEvent.BUTTON_PRIMARY != 0) primaryDown()
+            }
+            MotionEvent.ACTION_UP -> {
+                handleMove(event)
+                if (pressed) primaryUp()
+            }
+            MotionEvent.ACTION_BUTTON_PRESS -> when (event.actionButton) {
+                MotionEvent.BUTTON_PRIMARY -> primaryDown()
+            }
+            MotionEvent.ACTION_BUTTON_RELEASE -> when (event.actionButton) {
+                MotionEvent.BUTTON_PRIMARY -> if (pressed) primaryUp()
+                MotionEvent.BUTTON_SECONDARY -> performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+                MotionEvent.BUTTON_TERTIARY -> performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                MotionEvent.BUTTON_BACK -> performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            }
+            MotionEvent.ACTION_SCROLL -> {
+                scrollV += event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+                scrollH += event.getAxisValue(MotionEvent.AXIS_HSCROLL)
+                handler.removeCallbacks(flushScroll)
+                handler.postDelayed(flushScroll, 60)
+                showCursor()
+            }
+        }
+    }
+
+    private fun handleMove(e: MotionEvent) {
+        var dx = 0f
+        var dy = 0f
+        for (h in 0 until e.historySize) {
+            dx += e.getHistoricalAxisValue(MotionEvent.AXIS_RELATIVE_X, 0, h)
+            dy += e.getHistoricalAxisValue(MotionEvent.AXIS_RELATIVE_Y, 0, h)
+        }
+        dx += e.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
+        dy += e.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
+
+        val ax = e.rawX
+        val ay = e.rawY
+        // Ersatzweg, falls ein Gerät keine Relativwerte liefert
+        if (dx == 0f && dy == 0f && !lastAbsX.isNaN()) {
+            dx = ax - lastAbsX
+            dy = ay - lastAbsY
+        }
+        lastAbsX = ax
+        lastAbsY = ay
+        if (dx == 0f && dy == 0f) return
+
+        x = (x + dx * speed).coerceIn(0f, screenW - 1f)
+        y = (y + dy * speed).coerceIn(0f, screenH - 1f)
+        cursor?.moveTo(x, y)
+        showCursor()
+        onDragMove()
+    }
+
+    private fun showCursor() {
+        cursor?.visibility = View.VISIBLE
+        handler.removeCallbacks(hideCursor)
+        handler.postDelayed(hideCursor, 6000)
+    }
+
+    // ---------------------------------------------------------------- Klicken & Ziehen
+
+    private fun primaryDown() {
+        if (pressed) return
+        pressed = true
+        downX = x
+        downY = y
+        downTime = SystemClock.uptimeMillis()
+        cursor?.pressed = true
+        handler.removeCallbacks(longPressStart)
+        handler.postDelayed(longPressStart, 350)
+    }
+
+    private fun primaryUp() {
+        pressed = false
+        cursor?.pressed = false
+        handler.removeCallbacks(longPressStart)
+        if (stroke != null) {
+            wantRelease = true
+            pump()
+        } else {
+            tap(downX, downY)
+        }
+    }
+
+    private fun onDragMove() {
+        if (!pressed) return
+        if (stroke == null) {
+            if (hypot(x - downX, y - downY) > slopPx) startStroke(downX, downY)
+        } else {
+            pump()
+        }
+    }
+
+    private fun startStroke(px: Float, py: Float) {
+        handler.removeCallbacks(longPressStart)
+        val p = Path().apply { moveTo(px, py) }
+        val s = StrokeDescription(p, 0, 20, true)
+        stroke = s
+        sentX = px
+        sentY = py
+        send(s)
+    }
+
+    /** Schickt das nächste Stück der laufenden Ziehbewegung, sobald das vorige fertig ist. */
+    private fun pump() {
+        val current = stroke ?: return
+        if (inFlight) return
+        val end = wantRelease
+        if (!end && abs(x - sentX) < 1f && abs(y - sentY) < 1f) return
+        val p = Path().apply {
+            moveTo(sentX, sentY)
+            lineTo(x, y)
+        }
+        val next = current.continueStroke(p, 0, 16, !end)
+        sentX = x
+        sentY = y
+        if (end) {
+            stroke = null
+            wantRelease = false
+        } else {
+            stroke = next
+        }
+        send(next)
+    }
+
+    private fun send(s: StrokeDescription) {
+        inFlight = true
+        val ok = dispatchGesture(
+            GestureDescription.Builder().addStroke(s).build(),
+            object : GestureResultCallback() {
+                override fun onCompleted(g: GestureDescription?) {
+                    inFlight = false
+                    pump()
+                }
+                override fun onCancelled(g: GestureDescription?) {
+                    inFlight = false
+                    stroke = null
+                    wantRelease = false
+                }
+            },
+            handler
+        )
+        if (!ok) {
+            inFlight = false
+            stroke = null
+            wantRelease = false
+        }
+    }
+
+    private fun tap(px: Float, py: Float) {
+        val p = Path().apply { moveTo(px, py) }
+        dispatchGesture(
+            GestureDescription.Builder().addStroke(StrokeDescription(p, 0, 40)).build(),
+            null, null
+        )
+    }
+
+    private fun releaseEverything() {
+        handler.removeCallbacks(longPressStart)
+        if (stroke != null) {
+            wantRelease = true
+            pump()
+        }
+        pressed = false
+        cursor?.pressed = false
+    }
+
+    // ---------------------------------------------------------------- Mausrad
+
+    private fun doScroll() {
+        val v = scrollV
+        val h = scrollH
+        scrollV = 0f
+        scrollH = 0f
+        if (stroke != null || (v == 0f && h == 0f)) return
+        val step = 0.12f
+        // Rad nach oben (v > 0) = Finger nach unten wischen
+        val dy = (v * screenH * step).coerceIn(-screenH * 0.6f, screenH * 0.6f)
+        val dx = (-h * screenW * step).coerceIn(-screenW * 0.6f, screenW * 0.6f)
+        val sx = x.coerceIn(screenW * 0.05f, screenW * 0.95f)
+        val sy = y.coerceIn(screenH * 0.05f, screenH * 0.95f)
+        val ex = (sx + dx).coerceIn(1f, screenW - 2f)
+        val ey = (sy + dy).coerceIn(1f, screenH - 2f)
+        val p = Path().apply {
+            moveTo(sx, sy)
+            lineTo(ex, ey)
+        }
+        dispatchGesture(
+            GestureDescription.Builder().addStroke(StrokeDescription(p, 0, 220)).build(),
+            null, null
+        )
+    }
+}
