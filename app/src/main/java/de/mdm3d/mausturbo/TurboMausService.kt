@@ -27,6 +27,12 @@ import kotlin.math.hypot
 class TurboMausService : AccessibilityService(),
     SharedPreferences.OnSharedPreferenceChangeListener {
 
+    companion object {
+        /** Maus, Touchpad und Trackball abfangen */
+        val SOURCES = InputDevice.SOURCE_MOUSE or InputDevice.SOURCE_TOUCHPAD or
+            InputDevice.SOURCE_TRACKBALL
+    }
+
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var wm: WindowManager
     private var cursor: CursorView? = null
@@ -72,9 +78,20 @@ class TurboMausService : AccessibilityService(),
         updateBounds()
         x = screenW / 2f
         y = screenH / 2f
-        addOverlay()
+        Diag.reset(this)
         Prefs.get(this).registerOnSharedPreferenceChangeListener(this)
-        applyPrefs()
+        try {
+            addOverlay()
+        } catch (t: Throwable) {
+            Diag.error(this, "Overlay: " + t)
+        }
+        try {
+            applyPrefs()
+        } catch (t: Throwable) {
+            Diag.error(this, "Quellen: " + t)
+        }
+        // Zur Kontrolle den Pfeil kurz in der Mitte zeigen
+        if (active) showCursor()
     }
 
     override fun onDestroy() {
@@ -106,7 +123,7 @@ class TurboMausService : AccessibilityService(),
         val on = Prefs.enabled(this)
         if (on != active) {
             active = on
-            setSources(if (on) InputDevice.SOURCE_MOUSE else 0)
+            setSources(if (on) SOURCES else 0)
             if (!on) {
                 releaseEverything()
                 handler.removeCallbacks(hideCursor)
@@ -116,11 +133,14 @@ class TurboMausService : AccessibilityService(),
     }
 
     private fun setSources(mask: Int) {
-        val info = serviceInfo ?: return
-        if (info.motionEventSources != mask) {
-            info.motionEventSources = mask
-            serviceInfo = info
+        val info = serviceInfo
+        if (info == null) {
+            Diag.error(this, "serviceInfo ist null")
+            return
         }
+        info.motionEventSources = mask
+        serviceInfo = info
+        Diag.sources(this, mask, serviceInfo?.motionEventSources ?: -1)
     }
 
     private fun updateBounds() {
@@ -156,6 +176,7 @@ class TurboMausService : AccessibilityService(),
     // ---------------------------------------------------------------- Mausereignisse
 
     override fun onMotionEvent(event: MotionEvent) {
+        Diag.event(this, event)
         if (!active) return
         when (event.actionMasked) {
             MotionEvent.ACTION_HOVER_ENTER,

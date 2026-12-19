@@ -25,6 +25,14 @@ class MainActivity : Activity() {
     private lateinit var speedLabel: TextView
     private lateinit var speedBar: SeekBar
     private lateinit var sizeLabel: TextView
+    private lateinit var diag: TextView
+    private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    private val refresh = object : Runnable {
+        override fun run() {
+            diag.text = Diag.text(this@MainActivity)
+            ui.postDelayed(this, 1000)
+        }
+    }
 
     private val dp get() = resources.displayMetrics.density
 
@@ -93,6 +101,11 @@ class MainActivity : Activity() {
         showSize(Prefs.size(this))
 
         root.addView(gap())
+        root.addView(text(18f).apply { text = "Diagnose" })
+        diag = text(14f).apply { setTextIsSelectable(true) }
+        root.addView(diag)
+
+        root.addView(gap())
         root.addView(text(15f).apply {
             text = "So geht's: Stell zuerst in den Android-Einstellungen die Zeigergeschwindigkeit auf " +
                 "das Maximum. Maus-Turbo multipliziert dann jede Bewegung mit dem Faktor oben.\n\n" +
@@ -104,8 +117,14 @@ class MainActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
+    override fun onPause() {
+        super.onPause()
+        ui.removeCallbacks(refresh)
+    }
+
     override fun onResume() {
         super.onResume()
+        ui.post(refresh)
         onOff.isChecked = Prefs.enabled(this)
         status.text = if (serviceEnabled()) {
             "✅ Bedienungshilfe ist aktiv."
