@@ -116,17 +116,15 @@ class MainActivity : Activity() {
                 "Tipp: In den Schnelleinstellungen gibt es eine Maus-Turbo-Kachel zum schnellen An- und Ausschalten."
         })
 
-        val scroll = ScrollView(this).apply { addView(root) }
-        val hover = android.view.View.OnGenericMotionListener { _, e ->
-            val dev = android.view.InputDevice.getDevice(e.deviceId)
-            hoverInfo = "\"%s\" (Geräte-ID %d), Quelle 0x%X, Werkzeug %d".format(
-                dev?.name ?: "unbekannt", e.deviceId, e.source, e.getToolType(0)
-            )
-            false
-        }
-        scroll.setOnGenericMotionListener(hover)
-        root.setOnGenericMotionListener(hover)
-        setContentView(scroll)
+        setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    override fun dispatchGenericMotionEvent(e: android.view.MotionEvent): Boolean {
+        val dev = android.view.InputDevice.getDevice(e.deviceId)
+        hoverInfo = "\"%s\" (Geräte-ID %d), Quelle 0x%X, Werkzeug %d".format(
+            dev?.name ?: "unbekannt", e.deviceId, e.source, e.getToolType(0)
+        )
+        return super.dispatchGenericMotionEvent(e)
     }
 
     override fun onPause() {
