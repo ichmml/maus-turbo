@@ -27,9 +27,11 @@ class MainActivity : Activity() {
     private lateinit var sizeLabel: TextView
     private lateinit var diag: TextView
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    private var hoverInfo = "noch keine (Zeiger über diese App bewegen)"
     private val refresh = object : Runnable {
         override fun run() {
-            diag.text = Diag.text(this@MainActivity)
+            diag.text = Diag.text(this@MainActivity) +
+                "Zeiger über dieser App kommt von: " + hoverInfo
             ui.postDelayed(this, 1000)
         }
     }
@@ -114,7 +116,17 @@ class MainActivity : Activity() {
                 "Tipp: In den Schnelleinstellungen gibt es eine Maus-Turbo-Kachel zum schnellen An- und Ausschalten."
         })
 
-        setContentView(ScrollView(this).apply { addView(root) })
+        val scroll = ScrollView(this).apply { addView(root) }
+        val hover = android.view.View.OnGenericMotionListener { _, e ->
+            val dev = android.view.InputDevice.getDevice(e.deviceId)
+            hoverInfo = "\"%s\" (Geräte-ID %d), Quelle 0x%X, Werkzeug %d".format(
+                dev?.name ?: "unbekannt", e.deviceId, e.source, e.getToolType(0)
+            )
+            false
+        }
+        scroll.setOnGenericMotionListener(hover)
+        root.setOnGenericMotionListener(hover)
+        setContentView(scroll)
     }
 
     override fun onPause() {
