@@ -13,7 +13,7 @@ class CursorView(context: Context) : View(context) {
         private set
     var cursorY = 0f
         private set
-    var pressed = false
+    var isDown = false
         set(v) { field = v; invalidate() }
 
     private var scale = 1.5f
@@ -64,7 +64,7 @@ class CursorView(context: Context) : View(context) {
         getLocationOnScreen(loc)
         canvas.save()
         canvas.translate(cursorX - loc[0], cursorY - loc[1])
-        canvas.drawPath(arrow, if (pressed) pressedFill else fill)
+        canvas.drawPath(arrow, if (isDown) pressedFill else fill)
         canvas.drawPath(arrow, outline)
         canvas.restore()
     }

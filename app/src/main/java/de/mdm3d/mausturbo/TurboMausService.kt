@@ -231,14 +231,14 @@ class TurboMausService : AccessibilityService(),
         downX = x
         downY = y
         downTime = SystemClock.uptimeMillis()
-        cursor?.pressed = true
+        cursor?.isDown = true
         handler.removeCallbacks(longPressStart)
         handler.postDelayed(longPressStart, 350)
     }
 
     private fun primaryUp() {
         pressed = false
-        cursor?.pressed = false
+        cursor?.isDown = false
         handler.removeCallbacks(longPressStart)
         if (stroke != null) {
             wantRelease = true
@@ -328,7 +328,7 @@ class TurboMausService : AccessibilityService(),
             pump()
         }
         pressed = false
-        cursor?.pressed = false
+        cursor?.isDown = false
     }
 
     // ---------------------------------------------------------------- Mausrad
