@@ -62,6 +62,14 @@ class TurboMausService : AccessibilityService(),
     private var scrollV = 0f
     private var scrollH = 0f
 
+    private var edgeGuard = true
+    private var floatBtn: FloatButton? = null
+
+    /** Randschutz: oben und unten ein paar Pixel Abstand, damit keine Leisten aufklappen */
+    private val edgePx get() = if (edgeGuard) 8f * resources.displayMetrics.density else 0f
+    private fun minY() = edgePx
+    private fun maxY() = screenH - 1f - edgePx
+
     private val slopPx get() = 12f * resources.displayMetrics.density
 
     private val hideCursor = Runnable { cursor?.visibility = View.INVISIBLE }
@@ -99,6 +107,8 @@ class TurboMausService : AccessibilityService(),
         runCatching { setSources(0) }
         cursor?.let { runCatching { wm.removeView(it) } }
         cursor = null
+        floatBtn?.hide()
+        floatBtn = null
         super.onDestroy()
     }
 
@@ -110,7 +120,8 @@ class TurboMausService : AccessibilityService(),
         super.onConfigurationChanged(newConfig)
         updateBounds()
         x = x.coerceIn(0f, screenW - 1f)
-        y = y.coerceIn(0f, screenH - 1f)
+        y = y.coerceIn(minY(), maxY())
+        floatBtn?.clampToScreen()
         cursor?.moveTo(x, y)
     }
 
@@ -120,6 +131,25 @@ class TurboMausService : AccessibilityService(),
     private fun applyPrefs() {
         speed = Prefs.speed(this).coerceIn(Prefs.SPEED_MIN, Prefs.SPEED_MAX)
         cursor?.setSize(Prefs.size(this))
+        edgeGuard = Prefs.edgeGuard(this)
+        y = y.coerceIn(minY(), maxY())
+        if (Prefs.floatButton(this)) {
+            if (floatBtn == null) {
+                floatBtn = FloatButton(this, wm).also { it.show() }
+                // Zeiger wieder ganz nach oben legen, damit er über dem Knopf liegt
+                cursor?.let { c ->
+                    runCatching {
+                        val lp = c.layoutParams
+                        wm.removeView(c)
+                        wm.addView(c, lp)
+                    }
+                }
+            }
+        } else {
+            floatBtn?.hide()
+            floatBtn = null
+        }
+        floatBtn?.setOn(Prefs.enabled(this))
         val on = Prefs.enabled(this)
         if (on != active) {
             active = on
@@ -232,7 +262,7 @@ class TurboMausService : AccessibilityService(),
         if (dx == 0f && dy == 0f) return
 
         x = (x + dx * speed).coerceIn(0f, screenW - 1f)
-        y = (y + dy * speed).coerceIn(0f, screenH - 1f)
+        y = (y + dy * speed).coerceIn(minY(), maxY())
         cursor?.moveTo(x, y)
         showCursor()
         onDragMove()
@@ -264,6 +294,8 @@ class TurboMausService : AccessibilityService(),
         if (stroke != null) {
             wantRelease = true
             pump()
+        } else if (floatBtn?.contains(downX, downY) == true) {
+            floatBtn?.toggle()
         } else {
             tap(downX, downY)
         }
@@ -365,9 +397,11 @@ class TurboMausService : AccessibilityService(),
         val dy = (v * screenH * step).coerceIn(-screenH * 0.6f, screenH * 0.6f)
         val dx = (-h * screenW * step).coerceIn(-screenW * 0.6f, screenW * 0.6f)
         val sx = x.coerceIn(screenW * 0.05f, screenW * 0.95f)
-        val sy = y.coerceIn(screenH * 0.05f, screenH * 0.95f)
+        val sy = if (edgeGuard) y.coerceIn(screenH * 0.2f, screenH * 0.8f)
+            else y.coerceIn(screenH * 0.05f, screenH * 0.95f)
         val ex = (sx + dx).coerceIn(1f, screenW - 2f)
-        val ey = (sy + dy).coerceIn(1f, screenH - 2f)
+        val ey = if (edgeGuard) (sy + dy).coerceIn(screenH * 0.12f, screenH * 0.88f)
+            else (sy + dy).coerceIn(1f, screenH - 2f)
         val p = Path().apply {
             moveTo(sx, sy)
             lineTo(ex, ey)

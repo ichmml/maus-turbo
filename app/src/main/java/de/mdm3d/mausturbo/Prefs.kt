@@ -22,6 +22,16 @@ object Prefs {
     fun speed(ctx: Context) = get(ctx).getFloat(KEY_SPEED, SPEED_DEFAULT)
     fun setSpeed(ctx: Context, v: Float) = get(ctx).edit().putFloat(KEY_SPEED, v).apply()
 
+    fun edgeGuard(ctx: Context) = get(ctx).getBoolean("edge", true)
+    fun setEdgeGuard(ctx: Context, v: Boolean) = get(ctx).edit().putBoolean("edge", v).apply()
+
+    fun floatButton(ctx: Context) = get(ctx).getBoolean("float", true)
+    fun setFloatButton(ctx: Context, v: Boolean) = get(ctx).edit().putBoolean("float", v).apply()
+
+    fun floatX(ctx: Context) = get(ctx).getInt("fx", -1)
+    fun floatY(ctx: Context) = get(ctx).getInt("fy", -1)
+    fun setFloatPos(ctx: Context, x: Int, y: Int) = get(ctx).edit().putInt("fx", x).putInt("fy", y).apply()
+
     /** Zeigergröße als Faktor 1.0 bis 3.0 */
     fun size(ctx: Context) = get(ctx).getFloat(KEY_SIZE, 1.5f)
     fun setSize(ctx: Context, v: Float) = get(ctx).edit().putFloat(KEY_SIZE, v).apply()

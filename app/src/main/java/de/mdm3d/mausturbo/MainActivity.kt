@@ -69,6 +69,12 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, checked -> Prefs.setEnabled(this@MainActivity, checked) }
         }
         root.addView(onOff, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        root.addView(toggle("Schwebender Knopf über allen Apps", Prefs.floatButton(this)) {
+            Prefs.setFloatButton(this, it)
+        })
+        root.addView(toggle("Randschutz: Leisten im Vollbild nicht aufklappen", Prefs.edgeGuard(this)) {
+            Prefs.setEdgeGuard(this, it)
+        })
 
         root.addView(gap())
 
@@ -186,6 +192,15 @@ class MainActivity : Activity() {
         minHeight = (64 * dp).toInt()
         gravity = Gravity.CENTER
         setOnClickListener { onClick() }
+    }
+
+    private fun toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) = Switch(this).apply {
+        text = label
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        minHeight = (64 * dp).toInt()
+        isChecked = value
+        setOnCheckedChangeListener { _, c -> onChange(c) }
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
     }
 
     private fun bar(max: Int, value: Int, onChange: (Int) -> Unit) = SeekBar(this).apply {
