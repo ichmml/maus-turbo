@@ -66,7 +66,13 @@ class TurboMausService : AccessibilityService(),
     private var floatBtn: FloatButton? = null
 
     /** Randschutz: oben und unten ein paar Pixel Abstand, damit keine Leisten aufklappen */
-    private val edgePx get() = if (edgeGuard) 8f * resources.displayMetrics.density else 0f
+    /** true, wenn eine App die Systemleisten ausgeblendet hat (Vollbild, z.B. Film) */
+    private var barsHidden = false
+    /** Wie weit man schon gegen den Rand gedrückt hat; reicht es, darf man durch */
+    private var pushTop = 0f
+    private var pushBottom = 0f
+    private val edgePx get() =
+        if (edgeGuard && barsHidden) 8f * resources.displayMetrics.density else 0f
     private fun minY() = edgePx
     private fun maxY() = screenH - 1f - edgePx
 
@@ -120,7 +126,7 @@ class TurboMausService : AccessibilityService(),
         super.onConfigurationChanged(newConfig)
         updateBounds()
         x = x.coerceIn(0f, screenW - 1f)
-        y = y.coerceIn(minY(), maxY())
+        y = y.coerceIn(0f, screenH - 1f)
         floatBtn?.clampToScreen()
         cursor?.moveTo(x, y)
     }
@@ -132,7 +138,6 @@ class TurboMausService : AccessibilityService(),
         speed = Prefs.speed(this).coerceIn(Prefs.SPEED_MIN, Prefs.SPEED_MAX)
         cursor?.setSize(Prefs.size(this))
         edgeGuard = Prefs.edgeGuard(this)
-        y = y.coerceIn(minY(), maxY())
         if (Prefs.floatButton(this)) {
             if (floatBtn == null) {
                 floatBtn = FloatButton(this, wm).also { it.show() }
@@ -181,6 +186,12 @@ class TurboMausService : AccessibilityService(),
 
     private fun addOverlay() {
         val v = CursorView(this)
+        v.setOnApplyWindowInsetsListener { view, insets ->
+            barsHidden = !insets.isVisible(android.view.WindowInsets.Type.statusBars()) &&
+                !insets.isVisible(android.view.WindowInsets.Type.navigationBars())
+            Diag.bars(this, barsHidden)
+            view.onApplyWindowInsets(insets)
+        }
         v.setSize(Prefs.size(this))
         v.moveTo(x, y)
         v.visibility = View.INVISIBLE
@@ -262,10 +273,34 @@ class TurboMausService : AccessibilityService(),
         if (dx == 0f && dy == 0f) return
 
         x = (x + dx * speed).coerceIn(0f, screenW - 1f)
-        y = (y + dy * speed).coerceIn(minY(), maxY())
+        y = moveY(y, dy * speed)
         cursor?.moveTo(x, y)
         showCursor()
         onDragMove()
+    }
+
+    /** Senkrechte Bewegung mit Randschutz: kurz gegen den Rand drücken lässt einen durch */
+    private fun moveY(cur: Float, d: Float): Float {
+        val lo = minY()
+        val hi = maxY()
+        val want = cur + d
+        val release = screenH * 0.15f
+        if (want < lo && lo > 0f) {
+            pushTop += lo - want
+            pushBottom = 0f
+            return if (pushTop > release) want.coerceAtLeast(0f) else lo
+        }
+        if (want > hi && hi < screenH - 1f) {
+            pushBottom += want - hi
+            pushTop = 0f
+            return if (pushBottom > release) want.coerceAtMost(screenH - 1f) else hi
+        }
+        // Weg vom Rand: Zähler zurücksetzen
+        if (want in lo..hi) {
+            pushTop = 0f
+            pushBottom = 0f
+        }
+        return want.coerceIn(0f, screenH - 1f)
     }
 
     private fun showCursor() {

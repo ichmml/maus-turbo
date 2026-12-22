@@ -30,6 +30,10 @@ object Diag {
         sp(ctx).edit().putString("error", now() + " " + msg).apply()
     }
 
+    fun bars(ctx: Context, hidden: Boolean) {
+        sp(ctx).edit().putString("bars", (if (hidden) "ausgeblendet (Randschutz aktiv)" else "sichtbar") + " seit " + now()).apply()
+    }
+
     fun sources(ctx: Context, wanted: Int, readBack: Int) {
         sp(ctx).edit()
             .putString("sources", "gewünscht 0x%X, bestätigt 0x%X um %s".format(wanted, readBack, now()))
@@ -62,6 +66,7 @@ object Diag {
             .append("), ").append(Build.MODEL).append('\n')
         sb.append("Dienst gestartet: ").append(s.getString("connected", "noch nie")).append('\n')
         sb.append("Quellen: ").append(s.getString("sources", "-")).append('\n')
+        sb.append("Systemleisten: ").append(s.getString("bars", "-")).append('\n')
         sb.append("Mausereignisse empfangen: ").append(s.getLong("count", 0)).append('\n')
         sb.append("Letztes: ").append(s.getString("last", "-")).append('\n')
         s.getString("error", null)?.let { sb.append("Fehler: ").append(it).append('\n') }

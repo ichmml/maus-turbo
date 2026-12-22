@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         root.addView(toggle("Schwebender Knopf über allen Apps", Prefs.floatButton(this)) {
             Prefs.setFloatButton(this, it)
         })
-        root.addView(toggle("Randschutz: Leisten im Vollbild nicht aufklappen", Prefs.edgeGuard(this)) {
+        root.addView(toggle("Randschutz im Vollbild (zum Durchkommen länger gegen den Rand drücken)", Prefs.edgeGuard(this)) {
             Prefs.setEdgeGuard(this, it)
         })
 
