@@ -12,8 +12,8 @@ android {
         // Das Abfangen der Maus per Bedienungshilfe gibt es erst ab Android 14
         minSdk = 34
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.7"
+        versionCode = 9
+        versionName = "1.8"
     }
 
     // Der Schlüssel kommt beim Bauen aus dem GitHub-Secret SIGNIERUNG, nie aus dem Repo

@@ -329,15 +329,19 @@ class TurboMausService : AccessibilityService(),
         val lo = minY()
         val hi = maxY()
         val want = cur + d
-        val release = screenH * 0.15f
-        if (want < lo && lo > 0f) {
+        val release = screenH * (if (edgeGuard) 0.15f else 0.03f)
+        if (want < lo) {
+            val before = pushTop
             pushTop += lo - want
             pushBottom = 0f
+            if (before <= release && pushTop > release) revealBars()
             return if (pushTop > release) want.coerceAtLeast(0f) else lo
         }
-        if (want > hi && hi < screenH - 1f) {
+        if (want > hi) {
+            val before = pushBottom
             pushBottom += want - hi
             pushTop = 0f
+            if (before <= release && pushBottom > release) revealBars()
             return if (pushBottom > release) want.coerceAtMost(screenH - 1f) else hi
         }
         // Weg vom Rand: Zähler zurücksetzen
@@ -346,6 +350,49 @@ class TurboMausService : AccessibilityService(),
             pushBottom = 0f
         }
         return want.coerceIn(0f, screenH - 1f)
+    }
+
+    /** Vollbild heißt: oben liegt kein schmales Systemfenster, also keine Statusleiste */
+    private fun isFullscreen(): Boolean {
+        val ws = runCatching { windows }.getOrNull() ?: return false
+        if (ws.isEmpty()) return false
+        val r = android.graphics.Rect()
+        return ws.none { w ->
+            w.getBoundsInScreen(r)
+            w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM &&
+                r.top <= 0 && r.height() in 1..(screenH * 0.15f).toInt() &&
+                r.width() > screenW * 0.5f
+        }
+    }
+
+    private var lastReveal = 0L
+
+    /**
+     * Im Vollbild reagiert Android nur auf die echte Maus oder ein Wischen vom Rand. Der
+     * gezeichnete Zeiger zählt nicht, deshalb wischt die App hier selbst. Ein Wischen von
+     * oben blendet Status- und Navigationsleiste zusammen ein.
+     */
+    private fun revealBars() {
+        val t = SystemClock.uptimeMillis()
+        if (pressed || stroke != null || inFlight || t - lastReveal < 1500) return
+        if (!isFullscreen()) {
+            Diag.reveal("nicht nötig, Leisten sind sichtbar")
+            return
+        }
+        lastReveal = t
+        val p = Path().apply {
+            moveTo(screenW / 2f, 1f)
+            lineTo(screenW / 2f, screenH * 0.2f)
+        }
+        val ok = dispatchGesture(
+            GestureDescription.Builder().addStroke(StrokeDescription(p, 0, 150)).build(),
+            object : GestureResultCallback() {
+                override fun onCompleted(g: GestureDescription?) = Diag.reveal("Wischen ausgeführt")
+                override fun onCancelled(g: GestureDescription?) = Diag.reveal("Wischen abgebrochen")
+            },
+            handler
+        )
+        if (!ok) Diag.reveal("Wischen abgelehnt")
     }
 
     private fun showCursor() {

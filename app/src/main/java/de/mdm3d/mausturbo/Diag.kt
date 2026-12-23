@@ -42,6 +42,10 @@ object Diag {
         mem["windows"] = t
     }
 
+    fun reveal(result: String) {
+        mem["reveal"] = now() + " " + result
+    }
+
     fun click(ctx: Context, x: Float, y: Float, result: String) {
         mem["click"] = "%s bei %.0f/%.0f: %s".format(now(), x, y, result)
     }
@@ -71,6 +75,7 @@ object Diag {
         sb.append("Quellen: ").append((mem["sources"] ?: "-")).append('\n')
         sb.append("App vorne: ").append((mem["front"] ?: "-")).append('\n')
         sb.append("Fenster: ").append((mem["windows"] ?: "-")).append('\n')
+        sb.append("Leisten im Vollbild: ").append((mem["reveal"] ?: "-")).append('\n')
         sb.append("Letzter Klick: ").append((mem["click"] ?: "-")).append('\n')
         sb.append("Mausereignisse empfangen: ").append(count).append('\n')
         sb.append("Letztes: ").append((mem["last"] ?: "-")).append('\n')
