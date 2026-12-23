@@ -76,8 +76,6 @@ class TurboMausService : AccessibilityService(),
     private var floatBtn: FloatButton? = null
 
     /** Randschutz: oben und unten ein paar Pixel Abstand, damit keine Leisten aufklappen */
-    /** true, wenn eine App die Systemleisten ausgeblendet hat (Vollbild, z.B. Film) */
-    private var barsHidden = false
     /** Wie weit man schon gegen den Rand gedrückt hat; reicht es, darf man durch */
     private var pushTop = 0f
     private var pushBottom = 0f
@@ -239,12 +237,6 @@ class TurboMausService : AccessibilityService(),
 
     private fun addOverlay() {
         val v = CursorView(this)
-        v.setOnApplyWindowInsetsListener { view, insets ->
-            barsHidden = !insets.isVisible(android.view.WindowInsets.Type.statusBars()) &&
-                !insets.isVisible(android.view.WindowInsets.Type.navigationBars())
-            Diag.bars(this, barsHidden)
-            view.onApplyWindowInsets(insets)
-        }
         v.setSize(Prefs.size(this))
         v.moveTo(x, y)
         v.visibility = View.INVISIBLE

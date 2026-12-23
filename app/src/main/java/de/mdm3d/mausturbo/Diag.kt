@@ -9,33 +9,29 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Kleine Diagnose, damit man auf dem Tablet sieht, was im Dienst passiert. */
+/** Kleine Diagnose. Liegt nur im Arbeitsspeicher und wird nirgends gespeichert. */
 object Diag {
-    private const val FILE = "maus_turbo_diag"
+    private val mem = java.util.concurrent.ConcurrentHashMap<String, String>()
     private var count = 0L
     private var lastWrite = 0L
-
-    private fun sp(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     private fun now() = SimpleDateFormat("HH:mm:ss", Locale.GERMANY).format(Date())
 
     fun reset(ctx: Context) {
         count = 0
-        sp(ctx).edit().clear()
-            .putString("connected", now())
-            .apply()
+        lastWin = ""
+        mem.clear()
+        mem["connected"] = now()
+        // Altbestand früherer Versionen löschen
+        ctx.deleteSharedPreferences("maus_turbo_diag")
     }
 
     fun error(ctx: Context, msg: String) {
-        sp(ctx).edit().putString("error", now() + " " + msg).apply()
-    }
-
-    fun bars(ctx: Context, hidden: Boolean) {
-        sp(ctx).edit().putString("bars", (if (hidden) "ausgeblendet (Randschutz aktiv)" else "sichtbar") + " seit " + now()).apply()
+        mem["error"] = now() + " " + msg
     }
 
     fun front(ctx: Context, pkg: String, paused: Boolean) {
-        sp(ctx).edit().putString("front", (if (pkg.isEmpty()) "-" else pkg) + if (paused) " (Turbo pausiert)" else "").apply()
+        mem["front"] = (if (pkg.isEmpty()) "-" else pkg) + if (paused) " (Turbo pausiert)" else ""
     }
 
     private var lastWin = ""
@@ -43,17 +39,15 @@ object Diag {
         val t = "$n: $names"
         if (t == lastWin) return
         lastWin = t
-        sp(ctx).edit().putString("windows", t).apply()
+        mem["windows"] = t
     }
 
     fun click(ctx: Context, x: Float, y: Float, result: String) {
-        sp(ctx).edit().putString("click", "%s bei %.0f/%.0f: %s".format(now(), x, y, result)).apply()
+        mem["click"] = "%s bei %.0f/%.0f: %s".format(now(), x, y, result)
     }
 
     fun sources(ctx: Context, wanted: Int, readBack: Int) {
-        sp(ctx).edit()
-            .putString("sources", "gewünscht 0x%X, bestätigt 0x%X um %s".format(wanted, readBack, now()))
-            .apply()
+        mem["sources"] = "gewünscht 0x%X, bestätigt 0x%X um %s".format(wanted, readBack, now())
     }
 
     fun event(ctx: Context, e: MotionEvent) {
@@ -63,31 +57,24 @@ object Diag {
         lastWrite = t
         val dev = InputDevice.getDevice(e.deviceId)
         val name = dev?.name ?: "unbekannt"
-        sp(ctx).edit()
-            .putLong("count", count)
-            .putString(
-                "last",
-                "%s, %s, Quelle 0x%X, relX %.1f, Gerät \"%s\"".format(
-                    now(), MotionEvent.actionToString(e.actionMasked), e.source,
-                    e.getAxisValue(MotionEvent.AXIS_RELATIVE_X), name
-                )
-            )
-            .apply()
+        mem["last"] = "%s, %s, Quelle 0x%X, relX %.1f, Gerät \"%s\"".format(
+            now(), MotionEvent.actionToString(e.actionMasked), e.source,
+            e.getAxisValue(MotionEvent.AXIS_RELATIVE_X), name
+        )
     }
 
     fun text(ctx: Context): String {
-        val s = sp(ctx)
         val sb = StringBuilder()
         sb.append("Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT)
             .append("), ").append(Build.MODEL).append('\n')
-        sb.append("Dienst gestartet: ").append(s.getString("connected", "noch nie")).append('\n')
-        sb.append("Quellen: ").append(s.getString("sources", "-")).append('\n')
-        sb.append("App vorne: ").append(s.getString("front", "-")).append('\n')
-        sb.append("Fenster: ").append(s.getString("windows", "-")).append('\n')
-        sb.append("Letzter Klick: ").append(s.getString("click", "-")).append('\n')
-        sb.append("Mausereignisse empfangen: ").append(s.getLong("count", 0)).append('\n')
-        sb.append("Letztes: ").append(s.getString("last", "-")).append('\n')
-        s.getString("error", null)?.let { sb.append("Fehler: ").append(it).append('\n') }
+        sb.append("Dienst gestartet: ").append((mem["connected"] ?: "noch nie")).append('\n')
+        sb.append("Quellen: ").append((mem["sources"] ?: "-")).append('\n')
+        sb.append("App vorne: ").append((mem["front"] ?: "-")).append('\n')
+        sb.append("Fenster: ").append((mem["windows"] ?: "-")).append('\n')
+        sb.append("Letzter Klick: ").append((mem["click"] ?: "-")).append('\n')
+        sb.append("Mausereignisse empfangen: ").append(count).append('\n')
+        sb.append("Letztes: ").append((mem["last"] ?: "-")).append('\n')
+        mem["error"]?.let { sb.append("Fehler: ").append(it).append('\n') }
         sb.append("Eingabegeräte:\n")
         for (id in InputDevice.getDeviceIds()) {
             val d = InputDevice.getDevice(id) ?: continue

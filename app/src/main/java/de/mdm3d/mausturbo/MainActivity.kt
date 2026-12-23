@@ -20,6 +20,10 @@ import android.widget.TextView
 
 class MainActivity : Activity() {
 
+    companion object {
+        const val PRIVACY_URL = "https://github.com/ichmml/maus-turbo/blob/main/DATENSCHUTZ.md"
+    }
+
     private lateinit var status: TextView
     private lateinit var onOff: Switch
     private lateinit var speedLabel: TextView
@@ -40,6 +44,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         title = getString(R.string.app_name)
 
         val root = LinearLayout(this).apply {
@@ -47,11 +52,16 @@ class MainActivity : Activity() {
             setPadding((24 * dp).toInt(), (24 * dp).toInt(), (24 * dp).toInt(), (24 * dp).toInt())
         }
 
+        root.addView(text(28f).apply {
+            text = getString(R.string.app_name)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+
         status = text(17f)
         root.addView(status)
 
         root.addView(button("Bedienungshilfe öffnen") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            if (Prefs.consent(this)) openAccessibility() else askConsent(true)
         })
         root.addView(button("App-Info öffnen (eingeschränkte Einstellungen)") {
             startActivity(
@@ -109,11 +119,6 @@ class MainActivity : Activity() {
         showSize(Prefs.size(this))
 
         root.addView(gap())
-        root.addView(text(18f).apply { text = "Diagnose" })
-        diag = text(14f).apply { setTextIsSelectable(true) }
-        root.addView(diag)
-
-        root.addView(gap())
         root.addView(text(15f).apply {
             text = "So geht's: Stell zuerst in den Android-Einstellungen die Zeigergeschwindigkeit auf " +
                 "das Maximum. Maus-Turbo multipliziert dann jede Bewegung mit dem Faktor oben.\n\n" +
@@ -122,7 +127,61 @@ class MainActivity : Activity() {
                 "Tipp: In den Schnelleinstellungen gibt es eine Maus-Turbo-Kachel zum schnellen An- und Ausschalten."
         })
 
-        setContentView(ScrollView(this).apply { addView(root) })
+        root.addView(gap())
+        diag = text(14f).apply {
+            setTextIsSelectable(true)
+            visibility = android.view.View.GONE
+        }
+        root.addView(button("Diagnose anzeigen oder ausblenden") {
+            diag.visibility =
+                if (diag.visibility == android.view.View.GONE) android.view.View.VISIBLE
+                else android.view.View.GONE
+        })
+        root.addView(diag)
+        root.addView(button("Datenschutzerklärung") {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) }
+        })
+
+        val scroll = ScrollView(this).apply {
+            addView(root)
+            clipToPadding = false
+            // Ab Android 15 malt die App bis unter die Systemleisten, deshalb selbst Abstand halten
+            setOnApplyWindowInsetsListener { v, insets ->
+                val i = insets.getInsets(
+                    android.view.WindowInsets.Type.systemBars() or
+                        android.view.WindowInsets.Type.displayCutout()
+                )
+                v.setPadding(i.left, i.top, i.right, i.bottom)
+                android.view.WindowInsets.CONSUMED
+            }
+        }
+        setContentView(scroll)
+
+        val night = resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (night) 0 else light, light)
+
+        if (!Prefs.consent(this)) askConsent(false)
+    }
+
+    private fun openAccessibility() {
+        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
+
+    /** Hinweis, wofür die Bedienungshilfe gebraucht wird, mit ausdrücklicher Zustimmung */
+    private fun askConsent(thenOpen: Boolean) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Wofür Maus-Turbo die Bedienungshilfe braucht")
+            .setMessage(R.string.disclosure)
+            .setPositiveButton("Einverstanden") { _, _ ->
+                Prefs.setConsent(this)
+                if (thenOpen) openAccessibility()
+            }
+            .setNegativeButton("Nicht jetzt", null)
+            .show()
     }
 
     override fun dispatchGenericMotionEvent(e: android.view.MotionEvent): Boolean {

@@ -2,5 +2,12 @@
 <resources>
     <string name="app_name">Maus-Turbo</string>
     <string name="tile_name">Maus-Turbo</string>
-    <string name="service_desc">Macht den Mauszeiger schneller, als Android es normal erlaubt. Die App fängt dafür die Bewegungen der Maus ab, zeichnet einen eigenen Zeiger und führt Klicks als Tipper aus. Die App schaut nur nach, welche App gerade vorne ist, damit sie bei Systemfenstern Pause machen kann. Texte oder Eingaben werden nicht gelesen und nichts wird ins Internet geschickt.</string>
+    <string name="service_desc">Für Menschen, die ihr Gerät mit Kopfmaus, Mundsteuerung oder einer anderen Eingabehilfe bedienen. Macht den Mauszeiger schneller, als Android es normal erlaubt. Die App fängt dafür die Bewegungen der Maus ab, zeichnet einen eigenen Zeiger und führt Klicks als Tipper aus. Sie schaut nach, welche App gerade vorne ist, damit sie bei Systemfenstern Pause machen kann. Texte oder Eingaben werden nicht ausgewertet und nichts wird ins Internet geschickt.</string>
+    <string name="disclosure">Maus-Turbo nutzt die Android-Bedienungshilfen, damit du mit Kopfmaus oder anderer Eingabehilfe schneller über den Bildschirm kommst.
+
+Die App empfängt dafür Bewegungen, Klicks und Scrollen deiner Maus, zeichnet einen eigenen Zeiger und führt deine Klicks als Tipper aus. Außerdem erkennt sie, welche App und welche Fenster gerade offen sind. So kann sie bei Systemfenstern Pause machen.
+
+Das alles passiert nur im Arbeitsspeicher deines Geräts. Texte und Eingaben wertet die App nicht aus. Es wird nichts gespeichert außer deinen Einstellungen und nichts weitergegeben.
+
+Du kannst die Bedienungshilfe jederzeit in den Android-Einstellungen wieder ausschalten.</string>
 </resources>

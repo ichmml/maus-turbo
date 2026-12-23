@@ -3,3 +3,9 @@ build/
 local.properties
 .idea/
 *.iml
+
+# Signaturschlüssel gehören nie ins Repo
+*.jks
+*.p12
+*.keystore
+keystore/

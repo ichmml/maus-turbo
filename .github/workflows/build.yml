@@ -3,6 +3,7 @@ name: APK bauen
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md"]
   workflow_dispatch:
 
 permissions:
@@ -12,28 +13,45 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.7"
+          gradle-version: "8.13"
 
-      - name: APK bauen
-        run: gradle assembleRelease --no-daemon
+      - name: Schlüssel bereitlegen
+        id: key
+        env:
+          SIGNIERUNG: ${{ secrets.SIGNIERUNG }}
+        run: |
+          SIGNIERUNG="$(printf '%s' "$SIGNIERUNG" | tr -d '[:space:]')"
+          if [ -z "$SIGNIERUNG" ]; then
+            echo "::warning::Secret SIGNIERUNG fehlt. Es wird nur probeweise gebaut und nichts veröffentlicht."
+            echo "da=nein" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::add-mask::${SIGNIERUNG%%:*}"
+          printf '%s' "${SIGNIERUNG#*:}" | base64 -d > "$RUNNER_TEMP/key.p12"
+          echo "KEY_FILE=$RUNNER_TEMP/key.p12" >> "$GITHUB_ENV"
+          echo "KEY_PASS=${SIGNIERUNG%%:*}" >> "$GITHUB_ENV"
+          echo "da=ja" >> "$GITHUB_OUTPUT"
 
-      - name: APK umbenennen
-        run: cp app/build/outputs/apk/release/app-release.apk MausTurbo.apk
+      - name: APK und Play-Store-Paket bauen
+        run: gradle assembleRelease bundleRelease --no-daemon
 
       - name: Als Release veröffentlichen
+        if: steps.key.outputs.da == 'ja'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          cp app/build/outputs/apk/release/app-release.apk MausTurbo.apk
+          cp app/build/outputs/bundle/release/app-release.aab MausTurbo-PlayStore.aab
           gh release delete aktuell --yes --cleanup-tag || true
-          gh release create aktuell MausTurbo.apk \
+          gh release create aktuell MausTurbo.apk MausTurbo-PlayStore.aab \
             --title "Maus-Turbo (Build ${{ github.run_number }})" \
-            --notes "Automatisch gebaut. MausTurbo.apk am Tablet antippen zum Installieren."
+            --notes "Automatisch gebaut. MausTurbo.apk am Tablet antippen zum Installieren. Die .aab-Datei ist nur für den Upload in die Play Console."

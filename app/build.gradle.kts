@@ -5,34 +5,36 @@ plugins {
 
 android {
     namespace = "de.mdm3d.mausturbo"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "de.mdm3d.mausturbo"
         // Das Abfangen der Maus per Bedienungshilfe gibt es erst ab Android 14
         minSdk = 34
-        targetSdk = 34
-        versionCode = 7
-        versionName = "1.6"
+        targetSdk = 36
+        versionCode = 8
+        versionName = "1.7"
     }
 
-    // Fester Schlüssel im Repo, damit Updates einfach drüberinstalliert werden können
+    // Der Schlüssel kommt beim Bauen aus dem GitHub-Secret SIGNIERUNG, nie aus dem Repo
+    val keyFile = System.getenv("KEY_FILE")
+    val keyPass = System.getenv("KEY_PASS")
     signingConfigs {
-        create("fest") {
-            storeFile = rootProject.file("keystore/maus-turbo.jks")
-            storePassword = "mausturbo123"
-            keyAlias = "mausturbo"
-            keyPassword = "mausturbo123"
+        if (!keyFile.isNullOrEmpty()) {
+            create("geheim") {
+                storeFile = file(keyFile)
+                storeType = "PKCS12"
+                storePassword = keyPass
+                keyAlias = "mausturbo"
+                keyPassword = keyPass
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("fest")
-        }
-        debug {
-            signingConfig = signingConfigs.getByName("fest")
+            signingConfig = signingConfigs.findByName("geheim")
         }
     }
     lint {

@@ -41,4 +41,10 @@ Seit Android 14 darf eine Bedienungshilfe mit `setMotionEventSources(SOURCE_MOUS
 
 ## Technik
 
-Kotlin, keine Fremdbibliotheken, kein Internetzugriff. Signiert mit dem Schlüssel unter `keystore/`, damit neue Versionen einfach drüberinstalliert werden können.
+Kotlin, keine Fremdbibliotheken, keine Internetberechtigung. Der Signaturschlüssel liegt nicht im Repo, sondern als GitHub-Secret `SIGNIERUNG`. Ohne das Secret baut GitHub nur zur Probe und veröffentlicht nichts.
+
+Bis Version 1.6 lag ein alter Schlüssel offen im Repo. Er wird nicht mehr benutzt. Wer eine Version bis 1.6 installiert hat, muss sie vor dem Update einmal deinstallieren.
+
+## Datenschutz
+
+Siehe [DATENSCHUTZ.md](DATENSCHUTZ.md).

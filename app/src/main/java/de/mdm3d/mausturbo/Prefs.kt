@@ -22,6 +22,9 @@ object Prefs {
     fun speed(ctx: Context) = get(ctx).getFloat(KEY_SPEED, SPEED_DEFAULT)
     fun setSpeed(ctx: Context, v: Float) = get(ctx).edit().putFloat(KEY_SPEED, v).apply()
 
+    fun consent(ctx: Context) = get(ctx).getBoolean("consent", false)
+    fun setConsent(ctx: Context) = get(ctx).edit().putBoolean("consent", true).apply()
+
     fun edgeGuard(ctx: Context) = get(ctx).getBoolean("edge", true)
     fun setEdgeGuard(ctx: Context, v: Boolean) = get(ctx).edit().putBoolean("edge", v).apply()
 
