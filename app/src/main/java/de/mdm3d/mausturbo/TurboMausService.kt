@@ -31,6 +31,16 @@ class TurboMausService : AccessibilityService(),
         /** Maus, Touchpad und Trackball abfangen */
         val SOURCES = InputDevice.SOURCE_MOUSE or InputDevice.SOURCE_TOUCHPAD or
             InputDevice.SOURCE_TRACKBALL
+
+        /** Bei diesen Systemfenstern macht der Turbo Pause, dort läuft die normale Maus */
+        val PAUSE_PKGS = setOf(
+            "com.android.systemui",
+            "com.android.packageinstaller",
+            "com.google.android.packageinstaller",
+            "com.samsung.android.packageinstaller",
+            "com.android.permissioncontroller",
+            "com.google.android.permissioncontroller"
+        )
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -72,7 +82,16 @@ class TurboMausService : AccessibilityService(),
     private var pushTop = 0f
     private var pushBottom = 0f
     private val edgePx get() =
-        if (edgeGuard && barsHidden) 8f * resources.displayMetrics.density else 0f
+        if (edgeGuard) 8f * resources.displayMetrics.density else 0f
+
+    /** Systemfenster vorne: Turbo pausiert */
+    private var paused = false
+    private val poll = object : Runnable {
+        override fun run() {
+            checkForeground()
+            handler.postDelayed(this, 1000)
+        }
+    }
     private fun minY() = edgePx
     private fun maxY() = screenH - 1f - edgePx
 
@@ -104,12 +123,14 @@ class TurboMausService : AccessibilityService(),
         } catch (t: Throwable) {
             Diag.error(this, "Quellen: " + t)
         }
+        handler.post(poll)
         // Zur Kontrolle den Pfeil kurz in der Mitte zeigen
         if (active) showCursor()
     }
 
     override fun onDestroy() {
         Prefs.get(this).unregisterOnSharedPreferenceChangeListener(this)
+        handler.removeCallbacks(poll)
         runCatching { setSources(0) }
         cursor?.let { runCatching { wm.removeView(it) } }
         cursor = null
@@ -131,7 +152,41 @@ class TurboMausService : AccessibilityService(),
         cursor?.moveTo(x, y)
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        checkForeground()
+    }
+
+    /** Schaut, ob gerade ein Systemfenster (Installer, Benachrichtigungen, Rechte-Dialog) vorne ist */
+    private fun checkForeground() {
+        val ws = runCatching { windows }.getOrNull() ?: return
+        val screenArea = screenW * screenH
+        var pause = false
+        var front = ""
+        for (w in ws) {
+            val pkg = runCatching { w.root?.packageName?.toString() }.getOrNull() ?: continue
+            if (pkg == packageName) continue
+            val r = android.graphics.Rect()
+            w.getBoundsInScreen(r)
+            val big = r.width().toFloat() * r.height() > screenArea * 0.3f
+            if (w.isActive || w.isFocused) front = pkg
+            if (pkg in PAUSE_PKGS && (w.isActive || w.isFocused || big)) pause = true
+        }
+        Diag.front(this, front, pause)
+        if (pause != paused) {
+            paused = pause
+            updateSources()
+        }
+    }
+
+    private fun updateSources() {
+        val intercept = active && !paused
+        setSources(if (intercept) SOURCES else 0)
+        if (!intercept) {
+            releaseEverything()
+            handler.removeCallbacks(hideCursor)
+            cursor?.visibility = View.INVISIBLE
+        }
+    }
     override fun onInterrupt() {}
 
     private fun applyPrefs() {
@@ -158,12 +213,7 @@ class TurboMausService : AccessibilityService(),
         val on = Prefs.enabled(this)
         if (on != active) {
             active = on
-            setSources(if (on) SOURCES else 0)
-            if (!on) {
-                releaseEverything()
-                handler.removeCallbacks(hideCursor)
-                cursor?.visibility = View.INVISIBLE
-            }
+            updateSources()
         }
     }
 
