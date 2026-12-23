@@ -38,6 +38,18 @@ object Diag {
         sp(ctx).edit().putString("front", (if (pkg.isEmpty()) "-" else pkg) + if (paused) " (Turbo pausiert)" else "").apply()
     }
 
+    private var lastWin = ""
+    fun windows(ctx: Context, n: Int, names: String) {
+        val t = "$n: $names"
+        if (t == lastWin) return
+        lastWin = t
+        sp(ctx).edit().putString("windows", t).apply()
+    }
+
+    fun click(ctx: Context, x: Float, y: Float, result: String) {
+        sp(ctx).edit().putString("click", "%s bei %.0f/%.0f: %s".format(now(), x, y, result)).apply()
+    }
+
     fun sources(ctx: Context, wanted: Int, readBack: Int) {
         sp(ctx).edit()
             .putString("sources", "gewünscht 0x%X, bestätigt 0x%X um %s".format(wanted, readBack, now()))
@@ -71,6 +83,8 @@ object Diag {
         sb.append("Dienst gestartet: ").append(s.getString("connected", "noch nie")).append('\n')
         sb.append("Quellen: ").append(s.getString("sources", "-")).append('\n')
         sb.append("App vorne: ").append(s.getString("front", "-")).append('\n')
+        sb.append("Fenster: ").append(s.getString("windows", "-")).append('\n')
+        sb.append("Letzter Klick: ").append(s.getString("click", "-")).append('\n')
         sb.append("Mausereignisse empfangen: ").append(s.getLong("count", 0)).append('\n')
         sb.append("Letztes: ").append(s.getString("last", "-")).append('\n')
         s.getString("error", null)?.let { sb.append("Fehler: ").append(it).append('\n') }

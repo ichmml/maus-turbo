@@ -162,8 +162,10 @@ class TurboMausService : AccessibilityService(),
         val screenArea = screenW * screenH
         var pause = false
         var front = ""
+        val seen = StringBuilder()
         for (w in ws) {
             val pkg = runCatching { w.root?.packageName?.toString() }.getOrNull() ?: continue
+            if (seen.length < 300) seen.append(pkg.substringAfterLast('.')).append(' ')
             if (pkg == packageName) continue
             val r = android.graphics.Rect()
             w.getBoundsInScreen(r)
@@ -172,6 +174,7 @@ class TurboMausService : AccessibilityService(),
             if (pkg in PAUSE_PKGS && (w.isActive || w.isFocused || big)) pause = true
         }
         Diag.front(this, front, pause)
+        Diag.windows(this, ws.size, seen.toString())
         if (pause != paused) {
             paused = pause
             updateSources()
@@ -452,11 +455,31 @@ class TurboMausService : AccessibilityService(),
     }
 
     private fun tap(px: Float, py: Float) {
+        // Ganz oben auf der Statusleiste: wie ein Mausklick dort, Benachrichtigungen bzw. Schnelleinstellungen öffnen
+        val barPx = 28f * resources.displayMetrics.density
+        if (py < barPx) {
+            val quick = px > screenW * 0.7f
+            val ok = performGlobalAction(
+                if (quick) AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
+                else AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+            )
+            Diag.click(this, px, py, if (ok) "Leiste geöffnet" else "Leiste öffnen abgelehnt")
+            return
+        }
         val p = Path().apply { moveTo(px, py) }
-        dispatchGesture(
-            GestureDescription.Builder().addStroke(StrokeDescription(p, 0, 40)).build(),
-            null, null
+        val ok = dispatchGesture(
+            GestureDescription.Builder().addStroke(StrokeDescription(p, 0, 60)).build(),
+            object : GestureResultCallback() {
+                override fun onCompleted(g: GestureDescription?) {
+                    Diag.click(this@TurboMausService, px, py, "ausgeführt")
+                }
+                override fun onCancelled(g: GestureDescription?) {
+                    Diag.click(this@TurboMausService, px, py, "vom System abgebrochen")
+                }
+            },
+            handler
         )
+        if (!ok) Diag.click(this, px, py, "vom System abgelehnt")
     }
 
     private fun releaseEverything() {

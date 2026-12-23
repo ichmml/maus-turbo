@@ -12,8 +12,8 @@ android {
         // Das Abfangen der Maus per Bedienungshilfe gibt es erst ab Android 14
         minSdk = 34
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 7
+        versionName = "1.6"
     }
 
     // Fester Schlüssel im Repo, damit Updates einfach drüberinstalliert werden können
