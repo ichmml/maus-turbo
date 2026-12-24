@@ -29,16 +29,27 @@ jobs:
         env:
           SIGNIERUNG: ${{ secrets.SIGNIERUNG }}
         run: |
-          SIGNIERUNG="$(printf '%s' "$SIGNIERUNG" | tr -d '[:space:]')"
-          if [ -z "$SIGNIERUNG" ]; then
+          ROH="$(printf '%s' "$SIGNIERUNG" | tr -d '[:space:]')"
+          if [ -z "$ROH" ]; then
             echo "::warning::Secret SIGNIERUNG fehlt. Es wird nur probeweise gebaut und nichts veröffentlicht."
             echo "da=nein" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          echo "::add-mask::${SIGNIERUNG%%:*}"
-          printf '%s' "${SIGNIERUNG#*:}" | base64 -d > "$RUNNER_TEMP/key.p12"
+          # Nur Passwort:Schlüssel herausziehen, falls beim Kopieren etwas drumherum mitkam
+          S="$(printf '%s' "$ROH" | grep -oE '[0-9a-f]{48}:[A-Za-z0-9+/]+=*' | head -1 || true)"
+          if [ -z "$S" ]; then
+            echo "::error::Im Secret SIGNIERUNG steht nicht der Inhalt der Schlüsseldatei (${#ROH} Zeichen, erwartet 5765)."
+            exit 1
+          fi
+          PASS="${S%%:*}"
+          echo "::add-mask::$PASS"
+          if ! printf '%s' "${S#*:}" | base64 -d > "$RUNNER_TEMP/key.p12" 2>/dev/null ||
+             ! KEY_PASS="$PASS" keytool -list -keystore "$RUNNER_TEMP/key.p12" -storepass:env KEY_PASS -alias mausturbo > /dev/null 2>&1; then
+            echo "::error::Der Schlüssel im Secret SIGNIERUNG ist unvollständig oder beschädigt (${#ROH} Zeichen, erwartet 5765)."
+            exit 1
+          fi
           echo "KEY_FILE=$RUNNER_TEMP/key.p12" >> "$GITHUB_ENV"
-          echo "KEY_PASS=${SIGNIERUNG%%:*}" >> "$GITHUB_ENV"
+          echo "KEY_PASS=$PASS" >> "$GITHUB_ENV"
           echo "da=ja" >> "$GITHUB_OUTPUT"
 
       - name: APK und Play-Store-Paket bauen
