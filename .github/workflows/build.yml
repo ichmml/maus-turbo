@@ -35,16 +35,18 @@ jobs:
             echo "da=nein" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Das Secret ist nur der private Schlüssel. Das öffentliche Zertifikat liegt im Repo.
-          if [ "${#ROH}" -ne 1624 ]; then
-            echo "::error::Das Secret SIGNIERUNG hat ${#ROH} statt 1624 Zeichen, beim Einfügen ging etwas schief."
+          # Das Secret ist ein kurzes Teilstück des Schlüssels, der Rest folgt aus dem Zertifikat
+          if [ "${#ROH}" -ne 172 ]; then
+            echo "::error::Das Secret SIGNIERUNG hat ${#ROH} statt 172 Zeichen, beim Einfügen ging etwas schief."
             exit 1
           fi
           PASS="$(openssl rand -hex 24)"
           echo "::add-mask::$PASS"
           umask 077
-          if ! printf '%s' "$ROH" | base64 -d > "$RUNNER_TEMP/key.der" 2>/dev/null ||
-             ! openssl pkey -inform DER -in "$RUNNER_TEMP/key.der" -out "$RUNNER_TEMP/key.pem" 2>/dev/null ||
+          MOD="$(openssl x509 -in signing/zertifikat.pem -noout -modulus | cut -d= -f2)"
+          if ! GEHEIM="$ROH" python3 signing/schluessel.py "$MOD" "$RUNNER_TEMP/key.cnf" 2>/dev/null ||
+             ! openssl asn1parse -genconf "$RUNNER_TEMP/key.cnf" -noout -out "$RUNNER_TEMP/key.der" 2>/dev/null ||
+             ! openssl rsa -inform DER -in "$RUNNER_TEMP/key.der" -check -out "$RUNNER_TEMP/key.pem" > /dev/null 2>&1 ||
              ! KEY_PASS="$PASS" openssl pkcs12 -export -name mausturbo -inkey "$RUNNER_TEMP/key.pem" -in signing/zertifikat.pem -out "$RUNNER_TEMP/key.p12" -passout env:KEY_PASS 2>/dev/null; then
             echo "::error::Der Schlüssel im Secret SIGNIERUNG passt nicht zum Zertifikat."
             exit 1
