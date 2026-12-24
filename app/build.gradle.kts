@@ -16,7 +16,7 @@ android {
         versionName = "1.8"
     }
 
-    // Der Schlüssel kommt beim Bauen aus dem GitHub-Secret SIGNIERUNG, nie aus dem Repo
+    // Der Schlüssel entsteht beim Bauen aus dem Secret SIGNIERUNG und signing/zertifikat.pem
     val keyFile = System.getenv("KEY_FILE")
     val keyPass = System.getenv("KEY_PASS")
     signingConfigs {
